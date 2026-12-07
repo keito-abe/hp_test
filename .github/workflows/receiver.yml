@@ -1,0 +1,20 @@
+# ⑤ テスト用 App が送った repository_dispatch を受けて、送った人の値を表示する
+name: receiver
+on:
+  repository_dispatch:
+    types: [cms-test]
+permissions: {}
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ACTOR_ID: ${{ github.actor_id }}
+          ACTOR: ${{ github.actor }}
+          SENDER_ID: ${{ github.event.sender.id }}
+          SENDER: ${{ github.event.sender.login }}
+        run: |
+          echo "github.actor_id=$ACTOR_ID"
+          echo "github.actor=$ACTOR"
+          echo "github.event.sender.id=$SENDER_ID"
+          echo "github.event.sender.login=$SENDER"

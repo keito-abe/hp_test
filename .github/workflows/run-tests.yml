@@ -1,0 +1,54 @@
+# テスト用 App のトークンで、①（取り込み）・④（タグ）・⑤（dispatch を送る）を試す
+name: run-tests
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 試すこと
+        type: choice
+        options: [merge, tags, dispatch]
+permissions: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.TEST_APP_ID }}
+          private-key: ${{ secrets.TEST_APP_KEY }}
+      - name: test
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TEST: ${{ inputs.test }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -u
+          # 応答の1行目（HTTP の番号）と本文だけを表示する。トークンは表示しない
+          call() {
+            echo "### $1"; shift
+            out=$(gh api -i "$@" 2>&1) || true
+            echo "$out" | head -1
+            echo "$out" | tail -1 | cut -c1-600
+            echo
+          }
+          main_sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
+          case "$TEST" in
+            merge)
+              call "ブランチを作る" "repos/$REPO/git/refs" -f ref="refs/heads/src-$RUN" -f sha="$main_sha"
+              content=$(printf 'run %s\n' "$RUN" | base64 -w0)
+              call "ブランチにファイルを足す" -X PUT "repos/$REPO/contents/test-$RUN.txt" -f message="test $RUN" -f content="$content" -f branch="src-$RUN"
+              call "① POST /merges で main に取り込む" "repos/$REPO/merges" -f base=main -f head="src-$RUN" -f commit_message="merge $RUN"
+              ;;
+            tags)
+              sha2=$(gh api "repos/$REPO/commits?sha=main&per_page=2" --jq '.[1].sha')
+              call "④-1 deploy/cms を作る（作れるはず）" "repos/$REPO/git/refs" -f ref="refs/tags/deploy/cms/$RUN" -f sha="$main_sha"
+              call "④-2 deploy/full を作る（拒否されるはず）" "repos/$REPO/git/refs" -f ref="refs/tags/deploy/full/$RUN" -f sha="$main_sha"
+              call "④-3 deploy/cms を別のコミットに付け替える（拒否されるはず）" -X PATCH "repos/$REPO/git/refs/tags/deploy/cms/$RUN" -f sha="$sha2" -F force=true
+              call "④-4 deploy/cms/a/b の2段の名前を作る（設計では作れる）" "repos/$REPO/git/refs" -f ref="refs/tags/deploy/cms/a/b$RUN" -f sha="$main_sha"
+              ;;
+            dispatch)
+              call "⑤ repository_dispatch を送る（204 のはず）" "repos/$REPO/dispatches" -f event_type=cms-test
+              ;;
+          esac

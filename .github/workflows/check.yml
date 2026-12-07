@@ -1,0 +1,10 @@
+# 必須のチェック「check」の名前を用意するためだけのワークフロー（中身は何もしない）
+name: check
+on:
+  pull_request:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
