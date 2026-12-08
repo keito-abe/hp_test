@@ -30,7 +30,8 @@ jobs:
             echo "### $1"; shift
             out=$(gh api -i "$@" 2>&1) || true
             echo "$out" | head -1
-            echo "$out" | tail -1 | cut -c1-600
+            # 本文（JSON）の行を出す。エラーのときも message が見えるようにする
+            echo "$out" | grep -m1 '^{' | cut -c1-600
             echo
           }
           main_sha=$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)
